@@ -203,7 +203,7 @@ async def lifespan(app: FastAPI):
 
 `init_default_data()`（`src/backend/bisheng/common/init_data.py`）负责：
 - 数据库 Schema 迁移
-- 创建管理员账号（首个注册用户自动获得管理员权限）
+- 创建默认管理员账号（`sysadmin`，幂等初始化）
 - 初始化默认角色和用户组
 - 加载内置模板
 

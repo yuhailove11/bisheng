@@ -154,7 +154,7 @@ docker compose ps
 docker compose logs -f backend backend_worker
 ```
 
-Once the services are ready, open `http://SERVER_IP:3001` in your browser and register a user. By default, the first registered user becomes the system admin. Configure your models afterward.
+Once the services are ready, open `http://SERVER_IP:3001` in your browser and sign in with the default administrator account `sysadmin` and password `ywxx@123_admin`. Users registered through the registration page receive the normal-user role. Configure your models afterward.
 
 To enable all features (BISHENG Desktop, Hosted Apps, fine-tuning, and more), see the documentation: [Self-hosting](https://dataelem.feishu.cn/wiki/BSCcwKd4Yiot3IkOEC8cxGW7nPc)
 

@@ -90,7 +90,7 @@ kubectl -n demo get pods,jobs
 1. 使用内置 MySQL 时，专属 Job 仅建立本安装配置的库、账号和库级授权；外部 MySQL 不传 root、不建库。内置 OpenFGA 先等待其专用库并执行官方 datastore migrate。
 2. 平台初始化 Job 执行现有 Alembic、全新环境 OpenFGA/权限 Catalog 初始化，以及启用 Vibe 时的可信官方运行目录缺项初始化。遇到已有但不匹配的授权状态报错，不能覆盖未知业务库。不存在“整套版本初始化已完成”的新表或总标记。
 3. API、Worker 等只读等待实际 schema/权限/默认环境登记状态，然后进入正常服务入口。Job 与应用可同时创建，通过有限等待处理启动先后。Gateway 开启时另行初始化固定版本专用 SQL，JVM 等待其就绪。
-4. 打开网页登录并正常注册。**第一个注册用户成为超管**；没有预置 admin、密码或伪造账号。其他默认业务数据沿用服务正常启动逻辑。
+4. 打开网页登录并使用默认管理员 `sysadmin` 登录。自助注册用户使用普通用户角色。其他默认业务数据沿用服务正常启动逻辑。
 
 初始化失败查看该 Job 日志并修复真实配置后重试；不要手工伪造完成标记。普通生产 API/Worker 不获得授权模型写权限。`bootstrap.timeoutSeconds/activeDeadlineSeconds` 决定有限等待，`helm --timeout` 应覆盖初始化和镜像拉取时间。
 

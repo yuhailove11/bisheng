@@ -143,6 +143,18 @@ cd bisheng-main
 bash docker/install.sh
 ```
 
+Windows Docker Desktop 用户可在 PowerShell 执行：
+
+```powershell
+.\docker\install.ps1
+```
+
+也可以双击或在命令行执行根目录入口：
+
+```bat
+start-win-by-docker.bat
+```
+
 脚本首次会从 `docker/.env.example` 生成 `docker/.env`，校验配置，登录镜像仓库、拉取镜像并启动服务；已有 `.env` 会保留。请先运行安装脚本，不要在缺少 `.env` 的情况下直接执行 `docker compose up`。部署使用预构建镜像，不会编译下载的源码。
 
 查看服务状态和启动日志：
@@ -153,7 +165,7 @@ docker compose ps
 docker compose logs -f backend backend_worker
 ```
 
-服务就绪后，在浏览器中访问 `http://服务器IP:3001` 并注册用户，默认第一个注册的用户会成为系统 admin。然后在系统中配置模型。
+服务就绪后，在浏览器中访问 `http://服务器IP:3001`，使用默认管理员账号 `sysadmin` 和密码 `ywxx@123_admin` 登录。普通用户可以在注册页注册，注册用户不会自动获得管理员权限。然后在系统中配置模型。
 
 如需启用微调功能或部署 Gateway，请参见文档：[私有化部署](https://dataelem.feishu.cn/wiki/BSCcwKd4Yiot3IkOEC8cxGW7nPc)
 

@@ -478,10 +478,10 @@ class UserService:
         if settings.multi_tenant.enabled:
             tenant_token = set_current_tenant_id(int(assigned_tenant_id))
         try:
-            db_user = await AccountIdentityService.acreate_local(db_user, bootstrap=True)
+            db_user = await AccountIdentityService.acreate_local(db_user, role_ids=[DefaultRole])
             await LegacyRBACSyncService.sync_user_auth_created(
                 db_user.user_id,
-                [AdminRole if db_user.user_id == 1 else DefaultRole],
+                [DefaultRole],
             )
 
             await cls._ensure_user_default_tenant_association(
@@ -493,7 +493,6 @@ class UserService:
                 from bisheng.tenant.domain.services.user_tenant_sync_service import UserTenantSyncService
 
                 await UserTenantSyncService.sync_user(db_user.user_id)
-            await cls.areconcile_first_user_dashboard_permissions(db_user.user_id)
             from bisheng.api.services.audit_log import AuditLogService
 
             # Inside the tenant scope so the row lands in the new user's tenant.
@@ -514,7 +513,7 @@ class UserService:
 
     @classmethod
     async def areconcile_first_user_dashboard_permissions(cls, user_id: int) -> None:
-        """Bind seeded dashboard examples after the first admin is durable."""
+        """Bind seeded dashboard examples after the seeded administrator is durable."""
 
         if user_id != 1 or not settings.openfga.enabled:
             return

@@ -144,7 +144,7 @@ credential_es_run() {
         credential_sealed_migration_tool migrate-verify --session-dir "$credential_sealed_migration_session" --bundle "$BUNDLE" --env-file "$ENV_FILE" >/dev/null || die '回退配置校验失败'
         local rollback_env="$credential_store/rollback-activation.env.tmp"
         cp "$ENV_FILE" "$rollback_env"
-        env_set "$rollback_env" BISHENG_CREDENTIALS_DIR "$BUNDLE"
+        env_set "$rollback_env" BISHENG_CREDENTIALS_DIR "$(deployment_env_path "$BUNDLE")"
         env_set "$rollback_env" BISHENG_CREDENTIAL_REVISION "$REVISION"
         env_set "$rollback_env" BISHENG_ES_SECURITY_ENABLED false
         mv "$rollback_env" "$ENV_FILE"

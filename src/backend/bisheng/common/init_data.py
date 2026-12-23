@@ -15,6 +15,11 @@ from bisheng.database.models.template import Template
 from bisheng.telemetry_search.domain.init_dataset import init_dashboard_datasets
 from bisheng.tool.domain.models.gpts_tools import GptsTools, GptsToolsType
 from bisheng.user.domain.models.user import User
+from bisheng.utils import md5_hash
+
+DEFAULT_ADMIN_USERNAME = "sysadmin"
+DEFAULT_ADMIN_PASSWORD = "ywxx@123_admin"
+DEFAULT_ADMIN_PURPOSE = "default_admin"
 
 
 async def init_default_data(*, reference_bootstrap=None):
@@ -164,6 +169,7 @@ async def init_default_data(*, reference_bootstrap=None):
 
             # Initialize Databaseconfig while init bypass is still active.
             await settings.init_config()
+            await _init_default_admin()
 
             # init dashboard data — dashboard is tenant-scoped since F048
             await init_dashboard_datasets()
@@ -343,6 +349,63 @@ async def _init_default_root_department(session):
                 await session.commit()
 
     logger.info(f"Default root department ready (id={root_dept.id}), guest dept ready (dept_id={guest_dept_id})")
+
+
+async def _init_default_admin() -> User:
+    """幂等创建默认管理员，普通注册用户不再自动获得管理员权限。"""
+    from bisheng.core.context.tenant import DEFAULT_TENANT_ID, bypass_tenant_filter
+    from bisheng.database.models.user_role import UserRole
+    from bisheng.permission.domain.services.legacy_rbac_sync_service import LegacyRBACSyncService
+    from bisheng.user.domain.models.user_role import UserRoleDao
+    from bisheng.user.domain.services.account_identity_service import AccountIdentityService
+    from bisheng.user.domain.services.user import UserService
+
+    with bypass_tenant_filter():
+        async with get_async_db_session() as session:
+            db_user = (
+                await session.exec(select(User).where(User.system_purpose == DEFAULT_ADMIN_PURPOSE))
+            ).first()
+            if db_user is None:
+                db_user = (
+                    await session.exec(select(User).where(User.external_id == DEFAULT_ADMIN_USERNAME))
+                ).first()
+
+    if db_user is None:
+        db_user = User(
+            user_name=DEFAULT_ADMIN_USERNAME,
+            password=md5_hash(DEFAULT_ADMIN_PASSWORD),
+            source="local",
+            external_id=DEFAULT_ADMIN_USERNAME,
+            system_purpose=DEFAULT_ADMIN_PURPOSE,
+        )
+        db_user = await AccountIdentityService.acreate_local(
+            db_user,
+            role_ids=[AdminRole],
+            group_ids=[],
+        )
+        await LegacyRBACSyncService.sync_user_auth_created(db_user.user_id, [AdminRole])
+        await UserService._ensure_user_default_tenant_association(
+            db_user.user_id,
+            tenant_id=DEFAULT_TENANT_ID,
+        )
+        await UserService._ensure_user_guest_department_membership(db_user.user_id)
+        logger.info("Default administrator created user_name={}", DEFAULT_ADMIN_USERNAME)
+        return db_user
+
+    async with get_async_db_session() as session:
+        admin_role = (
+            await session.exec(
+                select(UserRole).where(
+                    UserRole.user_id == db_user.user_id,
+                    UserRole.role_id == AdminRole,
+                )
+            )
+        ).first()
+    if admin_role is None:
+        await UserRoleDao.set_admin_user(db_user.user_id)
+        await LegacyRBACSyncService.sync_user_auth_created(db_user.user_id, [AdminRole])
+        logger.info("Default administrator role repaired user_name={}", db_user.user_name)
+    return db_user
 
 
 # Preset approval scenarios now live with the approval module

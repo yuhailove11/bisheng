@@ -368,8 +368,8 @@ credential_rotation_run() {
   final=$BUNDLE
   credential_rotation_state mark --phase ACTIVATING || credential_rotation_fail '启用状态保存失败'
   cp "$ENV_FILE" "$credential_store/rotation.activation.tmp"
-  env_set "$credential_store/rotation.activation.tmp" BISHENG_CREDENTIALS_DIR "$final"
-  env_set "$credential_store/rotation.activation.tmp" BISHENG_SECRET_KEYS_FILE "$KEY_FILE"
+  env_set "$credential_store/rotation.activation.tmp" BISHENG_CREDENTIALS_DIR "$(deployment_env_path "$final")"
+  env_set "$credential_store/rotation.activation.tmp" BISHENG_SECRET_KEYS_FILE "$(deployment_env_path "$KEY_FILE")"
   env_set "$credential_store/rotation.activation.tmp" BISHENG_CREDENTIAL_REVISION "$(credential_revision "$final")"
   env_set "$credential_store/rotation.activation.tmp" BISHENG_SECRET_FILE_GID "$secret_gid"
   mv "$credential_store/rotation.activation.tmp" "$ENV_FILE"

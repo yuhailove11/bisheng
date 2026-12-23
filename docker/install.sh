@@ -107,6 +107,7 @@ while [[ $# -gt 0 ]]; do
     -h|--help)
       printf '%s\n' '用法：bash docker/install.sh [--gateway | --no-gateway] [--ft | --no-ft] [--offline] [--prepare-only]' \
         '首次正式安装按提示手填密码，标有“直接回车随机生成”的组件可留空；重新部署逐项选择是否改密，回车保留。首次无参数部署不启用 Gateway 和 FT。' \
+        '可在 .env 设置 BISHENG_CREDENTIAL_VALUES_FILE，集中读取一次性密码并转换为加密凭据。' \
         '--offline 从上级 manifest.json 校验并导入基础镜像，复用凭据检查，不登录或拉取镜像。' \
         'FT 需要 NVIDIA GPU 和 NVIDIA Container Toolkit；--no-ft 不停止已运行容器。' \
         'Gateway 必须提供 license 文件路径：--license-file <文件> --public-url <平台地址>'
@@ -145,6 +146,22 @@ fi
 # An existing .env is never replaced or merged automatically.
 [[ -f "$ENV_FILE" ]] || cp "${SCRIPT_DIR}/.env.example" "$ENV_FILE"
 chmod 600 "$ENV_FILE"
+case "$(uname -s 2>/dev/null || true)" in
+  MINGW*|MSYS*|CYGWIN*)
+    env_set "$ENV_FILE" BISHENG_DOCKER_PLATFORM windows
+    env_set "$ENV_FILE" BISHENG_OPENFGA_USER 0
+    env_set "$ENV_FILE" BISHENG_ELASTICSEARCH_USER 0
+    ;;
+  *)
+    env_set "$ENV_FILE" BISHENG_DOCKER_PLATFORM linux
+    env_set "$ENV_FILE" BISHENG_OPENFGA_USER 65532
+    env_set "$ENV_FILE" BISHENG_ELASTICSEARCH_USER 1001
+    ;;
+esac
+COMPOSE_FILES=(-f "${SCRIPT_DIR}/docker-compose.yml")
+if [[ $(env_get "$ENV_FILE" BISHENG_DOCKER_PLATFORM) == windows ]]; then
+  COMPOSE_FILES+=(-f "${SCRIPT_DIR}/docker-compose.windows.yml")
+fi
 if [[ "$OFFLINE" == true ]]; then
   [[ "$FT_CHOICE" != true ]] || die '基础离线包不含 ft 镜像'
   case ",$(env_get "$ENV_FILE" COMPOSE_PROFILES)," in
@@ -157,12 +174,12 @@ sandbox_initialize_token
 compose() {
   if [[ $OFFLINE == true && ${1:-} == up ]]; then
     shift
-    "${COMPOSE[@]}" --env-file "$ENV_FILE" -f "${SCRIPT_DIR}/docker-compose.yml" up --pull never --no-build "$@"
+    "${COMPOSE[@]}" --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" up --pull never --no-build "$@"
   elif [[ $OFFLINE == true && ${1:-} == run ]]; then
     shift
-    "${COMPOSE[@]}" --env-file "$ENV_FILE" -f "${SCRIPT_DIR}/docker-compose.yml" run --pull never "$@"
+    "${COMPOSE[@]}" --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" run --pull never "$@"
   else
-    "${COMPOSE[@]}" --env-file "$ENV_FILE" -f "${SCRIPT_DIR}/docker-compose.yml" "$@"
+    "${COMPOSE[@]}" --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" "$@"
   fi
 }
 credential_initialize_store
@@ -188,7 +205,10 @@ if [[ -n "$GATEWAY_CHOICE" ]]; then
   env_set "$ENV_FILE" BISHENG_PRO "$GATEWAY_CHOICE"
   if [[ "$GATEWAY_CHOICE" = false ]]; then
     volume="$(env_get "$ENV_FILE" DOCKER_VOLUME_DIRECTORY)"; volume="${volume:-.}"
-    env_set "$ENV_FILE" BISHENG_NGINX_CONF_DIR "${volume%/}/nginx/conf.d"
+    case "$volume" in
+      /*|[A-Za-z]:[\\/]*) volume="$(deployment_resolve_path "$volume")" ;;
+    esac
+    env_set "$ENV_FILE" BISHENG_NGINX_CONF_DIR "$(deployment_env_path "${volume%/}/nginx/conf.d")"
   fi
 fi
 if [[ -n "$FT_CHOICE" ]]; then
@@ -234,8 +254,9 @@ done < <(grep -vE '^[[:space:]]*#' "${SCRIPT_DIR}/bisheng/config/config.yaml" \
 BUNDLE=${BUNDLE:-$(env_get "$ENV_FILE" BISHENG_CREDENTIALS_DIR)}
 KEY_FILE=${KEY_FILE:-$(env_get "$ENV_FILE" BISHENG_SECRET_KEYS_FILE)}
 REVISION=${REVISION:-$(env_get "$ENV_FILE" BISHENG_CREDENTIAL_REVISION)}
-volume=$(env_get "$ENV_FILE" DOCKER_VOLUME_DIRECTORY); volume=${volume:-.}
-case "$volume" in /*) ;; *) volume="$SCRIPT_DIR/$volume" ;; esac
+BUNDLE=$(credential_normalize_path "$BUNDLE")
+KEY_FILE=$(credential_normalize_path "$KEY_FILE")
+volume=$(deployment_resolve_path "$(env_get "$ENV_FILE" DOCKER_VOLUME_DIRECTORY)")
 volume=$(cd "$volume" && pwd)
 # Preserve the original prepare-only contract: no image/password requirement,
 # no network or service changes. Placeholders validate Compose structure only.
@@ -320,8 +341,8 @@ if [[ -d $BUNDLE/milvus-config ]]; then find "$BUNDLE/milvus-config" -type f -ex
 activation="$credential_store/activation.env.tmp"
 cp "$ENV_FILE" "$activation"
 env_set "$activation" BISHENG_SECRET_FILE_GID "$secret_gid"
-env_set "$activation" BISHENG_CREDENTIALS_DIR "$BUNDLE"
-env_set "$activation" BISHENG_SECRET_KEYS_FILE "$KEY_FILE"
+env_set "$activation" BISHENG_CREDENTIALS_DIR "$(deployment_env_path "$BUNDLE")"
+env_set "$activation" BISHENG_SECRET_KEYS_FILE "$(deployment_env_path "$KEY_FILE")"
 env_set "$activation" BISHENG_CREDENTIAL_REVISION "$REVISION"
 es_security=$(credential_tool artifact info --bundle "$BUNDLE" --field es-security --key-file "$KEY_FILE") || die '无法核实ES认证模式'
 env_set "$activation" BISHENG_ES_SECURITY_ENABLED "$es_security"

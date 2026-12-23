@@ -17,15 +17,14 @@ gateway_prepare() {
   [[ $PUBLIC_URL =~ ^https?://[^/?#@[:space:]]+/?$ ]] || die '请填写不带路径的平台 http(s) 地址'
   # Validate user input before generating or changing deployment identities.
   env_set "$ENV_FILE" BISHENG_GATEWAY_LICENSE "$license"
-  env_set "$ENV_FILE" BISHENG_GATEWAY_LICENSE_FILE "$LICENSE_FILE"
+  env_set "$ENV_FILE" BISHENG_GATEWAY_LICENSE_FILE "$(deployment_env_path "$LICENSE_FILE")"
   env_set "$ENV_FILE" BISHENG_PUBLIC_URL "${PUBLIC_URL%/}"
   for key in BISHENG_GATEWAY_HMAC_SECRET BISHENG_GATEWAY_DB_PASSWORD; do
     if [[ -z $(env_get "$ENV_FILE" "$key") ]]; then
       env_set "$ENV_FILE" "$key" "$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
     fi
   done
-  volume=$(env_get "$ENV_FILE" DOCKER_VOLUME_DIRECTORY); volume=${volume:-.}
-  case "$volume" in /*) ;; *) volume="$SCRIPT_DIR/$volume" ;; esac
+  volume=$(deployment_resolve_path "$(env_get "$ENV_FILE" DOCKER_VOLUME_DIRECTORY)")
   [[ -f $volume/nginx/conf.d/default.conf && -f $volume/nginx/conf.d/websocket.conf ]] \
     || die '缺少 Gateway 所需的 Nginx 基础配置'
   mkdir -p "$SCRIPT_DIR/.generated/nginx"
@@ -46,7 +45,7 @@ gateway_prepare() {
     target=$current
     rm -rf -- "$candidate"
   fi
-  env_set "$ENV_FILE" BISHENG_NGINX_CONF_DIR "$target"
+  env_set "$ENV_FILE" BISHENG_NGINX_CONF_DIR "$(deployment_env_path "$target")"
 }
 
 gateway_start() {

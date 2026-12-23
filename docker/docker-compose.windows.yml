@@ -1,0 +1,5 @@
+services:
+  backend:
+    volumes:
+      - ../src/backend/bisheng/common/init_data.py:/app/bisheng/common/init_data.py:ro
+      - ../src/backend/bisheng/user/domain/services/user.py:/app/bisheng/user/domain/services/user.py:ro

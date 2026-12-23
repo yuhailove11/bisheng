@@ -333,3 +333,8 @@ values-106120.yaml
 
 # Generated from verified native runtime release artifacts, embedded by CI.
 src/backend/bisheng/app_runtime/data/runtime-catalog/
+
+# 本地 Docker 凭据状态和一次性密码引导文件
+/docker/.credential-security/
+/docker/secrets/
+/docker/*password*

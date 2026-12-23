@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from bisheng.api.services.audit_log import AuditLogService
+from bisheng.database.constants import DefaultRole
 from bisheng.user.domain.models.user import UserCreate
 from bisheng.user.domain.services import user as users
 from bisheng.user.domain.services.account_identity_service import AccountIdentityService
@@ -35,7 +36,8 @@ def _payload():
 
 
 async def test_register_writes_row_as_new_user(monkeypatch, rows):
-    async def persist(row, *, bootstrap):
+    async def persist(row, **kwargs):
+        assert kwargs["role_ids"] == [DefaultRole]
         row.user_id = 42
         return row
 

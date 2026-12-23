@@ -165,6 +165,7 @@ services:
   openfga:
     group_add:
     - ${BISHENG_SECRET_FILE_GID:?set the protected credential file group ID}
+    user: "${BISHENG_OPENFGA_USER:-65532}"
     container_name: bisheng-openfga
     image: ${OPENFGA_IMAGE:?set OPENFGA_IMAGE in docker/.env (see .env.example)}
     entrypoint: ["/openfga"]
@@ -210,6 +211,7 @@ services:
       - "${BISHENG_MIDDLEWARE_BIND_IP:-127.0.0.1}:6379:6379"
     environment:
       TZ: Asia/Shanghai
+      BISHENG_DOCKER_PLATFORM: ${BISHENG_DOCKER_PLATFORM:-linux}
     volumes:
     - ${DOCKER_VOLUME_DIRECTORY:-.}/data/redis:/data
     - ${DOCKER_VOLUME_DIRECTORY:-.}/redis/redis.conf:/etc/redis.conf:ro
@@ -342,7 +344,7 @@ services:
     container_name: bisheng-frontend
     image: ${BISHENG_FRONTEND_IMAGE:?set BISHENG_FRONTEND_IMAGE in docker/.env (see .env.example)}
     ports:
-      - "3001:3001"
+      - "${BISHENG_FRONTEND_PORT:-3001}:3001"
     environment:
       TZ: Asia/Shanghai
     volumes:
@@ -355,6 +357,8 @@ services:
   elasticsearch:
     group_add:
     - ${BISHENG_SECRET_FILE_GID:?set the protected credential file group ID}
+    user: "${BISHENG_ELASTICSEARCH_USER:-1001}"
+    entrypoint: ["bash", "/credential-entrypoint.sh"]
     container_name: bisheng-es
     image: ${ELASTICSEARCH_IMAGE:?set ELASTICSEARCH_IMAGE in docker/.env (see .env.example)}
     ports:
@@ -368,6 +372,7 @@ services:
       ELASTICSEARCH_SKIP_TRANSPORT_TLS: ${BISHENG_ES_SKIP_TRANSPORT_TLS:?explicit yes or no}
     volumes:
     - ${DOCKER_VOLUME_DIRECTORY:-.}/data/es:/bitnami/elasticsearch/data
+    - ./elasticsearch/credential-entrypoint.sh:/credential-entrypoint.sh:ro
     - ${BISHENG_CREDENTIALS_DIR:?set BISHENG_CREDENTIALS_DIR to a checked version directory}/elasticsearch.password:/run/secrets/elasticsearch.password:ro
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9200"]

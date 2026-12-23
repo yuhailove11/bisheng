@@ -3,7 +3,47 @@
 
 # Credentials stay outside the code tree. Tests may redefine this function.
 credential_store_path() {
-  printf '%s\n' /opt/bisheng/.credential-security
+  local configured
+  configured="$(env_get "${ENV_FILE:-${SCRIPT_DIR}/.env}" BISHENG_CREDENTIAL_STORE 2>/dev/null || true)"
+  if [[ -n $configured ]]; then
+    configured=$(credential_normalize_path "$configured")
+    case "$configured" in
+      /*) printf '%s\n' "${configured%/}" ;;
+      *) printf '%s\n' "${SCRIPT_DIR}/${configured%/}" ;;
+    esac
+    return
+  fi
+  case "$(uname -s 2>/dev/null || true)" in
+    MINGW*|MSYS*|CYGWIN*) printf '%s\n' "${SCRIPT_DIR}/.credential-security" ;;
+    *) printf '%s\n' /opt/bisheng/.credential-security ;;
+  esac
+}
+
+credential_normalize_path() {
+  local value=${1:-}
+  if [[ $value =~ ^[A-Za-z]:[\\/] ]] && command -v cygpath >/dev/null 2>&1; then
+    cygpath -u "$value"
+  else
+    printf '%s\n' "$value"
+  fi
+}
+
+deployment_resolve_path() {
+  local value=${1:-.} base=${2:-$SCRIPT_DIR}
+  value=$(credential_normalize_path "$value")
+  case "$value" in
+    /*) printf '%s\n' "$value" ;;
+    *) printf '%s/%s\n' "$base" "$value" ;;
+  esac
+}
+
+deployment_env_path() {
+  local value
+  value=$(credential_normalize_path "${1:-}")
+  case "$(uname -s 2>/dev/null || true)" in
+    MINGW*|MSYS*|CYGWIN*) cygpath -m "$value" ;;
+    *) printf '%s\n' "$value" ;;
+  esac
 }
 
 env_get() { awk -v MODE=get -v KEY="$2" -f "${SCRIPT_DIR}/lib/env.awk" "$1"; }

@@ -38,6 +38,13 @@ if [[ ${args[0]:-} = rotation ]]; then
   case "${args[1]:-}" in capture|preflight|step|verify) [[ $network != none ]] || die 'native rotation requires explicit --network' ;; esac
 fi
 mounts=(); i=0; rotation_session=""
+is_windows_shell() {
+  case "$(uname -s 2>/dev/null || true)" in
+    MINGW*|MSYS*|CYGWIN*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 add_context_mount() {
   local directory
   directory=$(dirname "$1")
@@ -50,8 +57,11 @@ add_context_mount() {
   done
 }
 add_mount() {
-  local path=$1 readonly=$2 spec existing index=0
-  spec="type=bind,source=$path,target=$path"
+  local path=$1 readonly=$2 spec existing index=0 source=$path
+  if is_windows_shell; then
+    source=$(cygpath -w "$path")
+  fi
+  spec="type=bind,source=$source,target=$path"
   for existing in ${mounts[@]+"${mounts[@]}"}; do
     if [[ $existing = "$spec" || $existing = "$spec,readonly" ]]; then
       # Input and output parents may coincide. Keep one mount; an explicitly
@@ -142,6 +152,14 @@ stdin_args=()
 if [[ ${args[0]:-} = artifact ]]; then
   case ${args[1]:-} in seal-input|seal-stream|seed|migrate-bindings|es-capture|es-compile-current) stdin_args=(-i) ;; esac
 fi
-exec docker run ${labels[@]+"${labels[@]}"} ${stdin_args[@]+"${stdin_args[@]}"} --rm --pull=never --network "$network" --read-only --ulimit core=0:0 --tmpfs /tmp:rw,nosuid,noexec,size=64m \
+docker_run() {
+  if is_windows_shell; then
+    MSYS_NO_PATHCONV=1 exec docker run "$@"
+  else
+    exec docker run "$@"
+  fi
+}
+
+docker_run ${labels[@]+"${labels[@]}"} ${stdin_args[@]+"${stdin_args[@]}"} --rm --pull=never --network "$network" --read-only --ulimit core=0:0 --tmpfs /tmp:rw,nosuid,noexec,size=64m \
   --user "$(id -u):$(id -g)" -e PYTHONDONTWRITEBYTECODE=1 \
   ${mounts[@]+"${mounts[@]}"} --entrypoint python "$image" -m bisheng.core.config.credential_tool "${args[@]}"

@@ -6,7 +6,7 @@ Gateway 与基础服务复用同一凭据安装流程。使用包含 2026-12-01 
 
 ## 1. 在自己的电脑上下载
 
-先取得交付提供的 `deploy.sh`（也可从 Nexus 指定版本目录下载该文件）。电脑需有 Bash、curl、Python 3，不需要 Docker；Windows 使用 WSL 或 Git Bash。
+先取得交付提供的 `deploy.sh`（也可从 Nexus 指定版本目录下载该文件）。电脑需有 Bash、curl、Python 3，不需要 Docker；Windows 使用 WSL 或 Git Bash。在线 Docker Desktop 部署可直接执行 `docker/install.ps1`。
 
 ```bash
 bash deploy.sh download --version 3.1.0 --arch amd64

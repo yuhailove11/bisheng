@@ -151,10 +151,70 @@ credential_prompt_secret() {
   done
 }
 
+credential_bootstrap_key() {
+  case "$1" in
+    mysql) printf '%s\n' MYSQL_PASSWORD ;;
+    redis) printf '%s\n' REDIS_PASSWORD ;;
+    minio) printf '%s\n' MINIO_PASSWORD ;;
+    elasticsearch) printf '%s\n' ELASTICSEARCH_PASSWORD ;;
+    milvus) printf '%s\n' MILVUS_PASSWORD ;;
+    telemetry_elasticsearch) printf '%s\n' TELEMETRY_ELASTICSEARCH_PASSWORD ;;
+    *) die '基础配置返回了不支持的组件，尚未启动服务' ;;
+  esac
+}
+
+credential_prepare_bootstrap_inputs() {
+  local component key value file entry deployment
+  deployment=$(credential_deployment_identity)
+  printf 'version: 1\n' > "$credential_inputs/inputs.yaml"
+  while IFS= read -r component <&3; do
+    key=$(credential_bootstrap_key "$component")
+    value=$(env_get "$credential_values_file" "$key")
+    [[ -n $value ]] || die "集中密码配置缺少${key}，尚未启动服务"
+    case "$component" in
+      minio) entry=secret_key_file ;;
+      *) entry=password_file ;;
+    esac
+    file="$credential_inputs/$component.password"
+    if [[ ! -e $file ]]; then
+      printf '%s' "$value" \
+        | credential_tool artifact seal-input --component "$component" --key-file "$KEY_FILE" \
+          --deployment-id "$deployment" --out "$file" >/dev/null \
+        || die "${component}密码加密失败，尚未启动服务"
+    fi
+    unset value
+    printf '%s:\n  %s: %s\n' "$component" "$entry" "$(basename "$file")" >> "$credential_inputs/inputs.yaml"
+    if [[ $component = minio ]]; then
+      local account
+      account=$(env_get "$ENV_FILE" MINIO_ROOT_USER)
+      account=${account:-minioadmin}
+      printf '%s' "$account" > "$credential_inputs/minio.user"
+      printf '  access_key_file: minio.user\n' >> "$credential_inputs/inputs.yaml"
+    fi
+  done 3< "$credential_inputs/components"
+  credential_tool validate-inputs --inputs "$credential_inputs/inputs.yaml" --key-file "$KEY_FILE" \
+    --deployment-id "$deployment" || die '集中密码配置检查失败，尚未启动服务'
+}
+
 credential_collect_inputs() {
   local supplied component label entry file eligible='' mode marker previous
   supplied=$(env_get "$ENV_FILE" BISHENG_CREDENTIAL_INPUTS_FILE)
+  credential_values_file=$(env_get "$ENV_FILE" BISHENG_CREDENTIAL_VALUES_FILE)
+  [[ -z $supplied || -z $credential_values_file ]] || die 'BISHENG_CREDENTIAL_INPUTS_FILE 与 BISHENG_CREDENTIAL_VALUES_FILE 不能同时配置'
+  if [[ -n $credential_values_file ]]; then
+    credential_values_file=$(deployment_resolve_path "$credential_values_file")
+    [[ -f $credential_values_file ]] || die '集中密码配置文件必须是可读文件'
+    credential_inputs="$credential_store/inputs"
+    mkdir -p "$credential_inputs"
+    chmod 700 "$credential_inputs"
+    credential_tool requirements --config "$credential_config" --env-file "$ENV_FILE" > "$credential_inputs/components" \
+      || die '基础配置读取失败，尚未启动服务'
+    credential_prepare_bootstrap_inputs
+    credential_manifest="$credential_inputs/inputs.yaml"
+    return 0
+  fi
   if [[ -n $supplied ]]; then
+    supplied=$(credential_normalize_path "$supplied")
     [[ $supplied = /* && -f $supplied ]] || die '自动化密码输入文件必须是可读的绝对路径'
     credential_tool validate-inputs --inputs "$supplied" || die '客户密码输入检查失败，尚未启动服务'
     credential_manifest="$supplied"
@@ -273,14 +333,16 @@ credential_import_existing_bundle() {
   [[ $(env_get "$found" COMPOSE_PROJECT_NAME) = "$project" ]] || return 1
   original_bundle=$(env_get "$found" BISHENG_CREDENTIALS_DIR)
   original_key=$(env_get "$found" BISHENG_SECRET_KEYS_FILE)
+  original_bundle=$(credential_normalize_path "$original_bundle")
+  original_key=$(credential_normalize_path "$original_key")
   [[ $original_bundle = /* && -f $original_bundle/manifest.json && $original_key = /* && -f $original_key ]] || return 1
   BUNDLE=$original_bundle
   if [[ ${credential_key_explicit:-false} != true ]]; then KEY_FILE=$original_key; fi
   original_volume=$(env_get "$found" DOCKER_VOLUME_DIRECTORY)
-  case "$original_volume" in /*) ;; *) original_volume="$(dirname "$found")/${original_volume:-.}" ;; esac
+  original_volume=$(deployment_resolve_path "$original_volume" "$(dirname "$found")")
   [[ -d $original_volume ]] || die '原数据目录不可读，未准备新数据目录'
   volume=$(cd "$original_volume" && pwd)
-  env_set "$ENV_FILE" DOCKER_VOLUME_DIRECTORY "$volume"
+  env_set "$ENV_FILE" DOCKER_VOLUME_DIRECTORY "$(deployment_env_path "$volume")"
   for setting in BISHENG_NETWORK_NAME BISHENG_NGINX_CONF_DIR; do
     value=$(env_get "$found" "$setting")
     if [[ $setting = BISHENG_NGINX_CONF_DIR && -n $value && $value != /* ]]; then value="$(dirname "$found")/$value"; fi

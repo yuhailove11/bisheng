@@ -16,7 +16,51 @@
 bash docker/install.sh
 ```
 
-脚本首次将 `.env.example` 复制为 `.env`，按提示隐藏输入本公司的五项中间件密码，自动生成外置密钥和加密配置，使用默认公共账号登录 `cr.dataelem.com`，拉取镜像并执行 `up -d`。默认启用 Vibe App 运行服务、沙箱和 BS Client；Gateway 和 FT 默认关闭，也不会询问是否启用。已有 `.env` 的开关、镜像、来源与凭据保留；启用 app-runtime 时仅补齐缺失的独立运行时密钥。部署需要 Bash 和常用系统命令，无需宿主机 Python。
+## Windows Docker Desktop
+
+Windows 使用 Docker Desktop 的 Linux 容器引擎和 Git Bash。项目提供 PowerShell 入口，会自动启动并等待 Docker Desktop：
+
+```powershell
+.\docker\install.ps1 --prepare-only
+.\docker\install.ps1
+```
+
+项目根目录也提供批处理入口：
+
+```bat
+start-win-by-docker.bat
+```
+
+首次执行前确认已安装 Git for Windows。不要在 PowerShell 中直接执行 `bash docker/install.sh`，Windows 自带的 `bash.exe` 可能只是 WSL 启动器。
+
+前端宿主机端口在 `docker/.env` 中配置：
+
+```env
+BISHENG_FRONTEND_PORT=13001
+```
+
+容器内部仍使用 3001，浏览器访问 `http://localhost:13001`。
+
+脚本首次将 `.env.example` 复制为 `.env`，按提示隐藏输入本公司的五项中间件密码，自动生成外置密钥和加密配置，使用默认公共账号登录 `cr.dataelem.com`，拉取镜像并执行 `up -d`。Windows 启动会额外挂载本地后端的初始化和注册逻辑，因此代码修改无需重新构建后端镜像。默认启用 Vibe App 运行服务、沙箱和 BS Client；Gateway 和 FT 默认关闭，也不会询问是否启用。已有 `.env` 的开关、镜像、来源与凭据保留；启用 app-runtime 时仅补齐缺失的独立运行时密钥。部署需要 Bash 和常用系统命令，无需宿主机 Python。
+
+需要集中配置密码时，在受限的本地文件中填写一次：
+
+```env
+MYSQL_PASSWORD=填写MySQL密码
+REDIS_PASSWORD=填写Redis密码
+MINIO_PASSWORD=填写MinIO密码
+ELASTICSEARCH_PASSWORD=填写Elasticsearch密码
+MILVUS_PASSWORD=填写Milvus密码
+```
+
+可以从模板复制：
+
+```bash
+mkdir -p docker/secrets
+cp docker/credentials.env.example docker/secrets/bootstrap.env
+```
+
+在 `docker/.env` 设置 `BISHENG_CREDENTIAL_VALUES_FILE=./secrets/bootstrap.env`。安装器会校验密码，并立即转换为现有加密凭据包。该文件只用于本机部署，不能提交到 Git。再次执行安装命令时会复用已生成的凭据，不会重复询问。
 
 账号在 `.env` 的 `CR_REGISTRY_USERNAME` / `CR_REGISTRY_PASSWORD` 中配置；默认使用提供的公共账号，密码通过 `--password-stdin` 传入 Docker。`--prepare-only` 首次只准备参数（含首次生成的独立运行时密钥）并校验 Compose 结构，不要求密码和工具镜像；不登录、不拉取、不启动服务。正式安装才进行凭据和新连接检查。
 

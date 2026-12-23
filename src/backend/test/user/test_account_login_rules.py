@@ -70,7 +70,7 @@ async def test_registration_accepts_32_and_preserves_exact_accounts(user_module,
     assert "account_match_key" not in first.model_dump()
     with Session(engine) as session:
         roles = session.exec(select(UserRole)).all()
-        assert {(row.user_id, row.role_id) for row in roles} == {(first.user_id, 1), (second.user_id, 2)}
+        assert {(row.user_id, row.role_id) for row in roles} == {(first.user_id, 2), (second.user_id, 2)}
 
 
 async def test_registration_rejects_33_before_any_creation(user_module, monkeypatch):

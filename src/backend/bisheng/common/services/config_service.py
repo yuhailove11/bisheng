@@ -207,7 +207,7 @@ class ConfigService(Settings):
         if "admin" in settings_dict:
             # Old deployment files must remain loadable, but cannot create users.
             settings_dict.pop("admin")
-            logger.warning("Ignoring retired admin bootstrap setting; the first registered user becomes administrator")
+            logger.warning("Ignoring retired admin bootstrap setting; the default administrator is sysadmin")
 
         known_settings = {}
         for key, value in settings_dict.items():

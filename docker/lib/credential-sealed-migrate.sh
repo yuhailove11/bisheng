@@ -12,6 +12,12 @@ credential_sealed_migration_tool() {
 
 credential_sealed_environment_cleanup() {
   local session
+  case "$(uname -s 2>/dev/null || true)" in
+    MINGW*|MSYS*|CYGWIN*)
+      # Windows bind mount 不提供 Linux 属主和权限语义，不能安全执行旧别名清理。
+      return 0
+      ;;
+  esac
   session=$(mktemp -d "$credential_store/environment-cleanup.XXXXXX") || die '无法准备环境别名加密备份'
   credential_sealed_migration_tool sanitize-env --bundle "$BUNDLE" --env-file "$ENV_FILE" --session-dir "$session" \
     || die '环境密码别名清理预检失败；配套备份保留，尚未切换服务'
