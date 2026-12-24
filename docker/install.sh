@@ -5,6 +5,8 @@ set -euo pipefail
 umask 077
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENV_FILE="${SCRIPT_DIR}/.env"
+die() { printf '此次部署脚本执行失败：%s\n' "$*" >&2; exit 1; }
+trap 'printf "此次部署脚本执行失败：第 %s 行，命令：%s，退出码 %s。\n" "$LINENO" "$BASH_COMMAND" "$?" >&2' ERR
 source "${SCRIPT_DIR}/lib/install-env.sh"
 source "${SCRIPT_DIR}/lib/sandbox-security.sh"
 source "${SCRIPT_DIR}/lib/credential-install.sh"
@@ -14,21 +16,20 @@ source "${SCRIPT_DIR}/lib/credential-runtime.sh"
 source "${SCRIPT_DIR}/lib/credential-sealed-migrate.sh"
 source "${SCRIPT_DIR}/lib/credential-es-migrate.sh"
 source "${SCRIPT_DIR}/lib/gateway-install.sh"
-die() { printf '此次部署脚本执行失败：%s\n' "$*" >&2; exit 1; }
 deploy_succeed() {
   [[ -z ${1:-} ]] || printf '%s\n' "$1"
   printf '此次部署脚本执行成功。\n'
   exit 0
 }
-trap 'printf "此次部署脚本执行失败：命令未成功完成（退出码 %s）。\n" "$?" >&2' ERR
 
 offline_load() {
-  local root manifest arch host list key ref archive
+  local root manifest checksums arch host list key ref archive
   root="$(cd "${SCRIPT_DIR}/.." && pwd)"
-  manifest="${root}/manifest.json"
+  manifest="${root}/metadata/manifest.json"
+  checksums="${root}/metadata/SHA256SUMS"
   [[ -f "$manifest" ]] || die "找不到离线清单：${manifest}"
-  command -v python3 >/dev/null 2>&1 || die "离线安装需要 python3 来读取 manifest.json"
-  arch="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["arch"])' "$manifest")"
+  arch="$(sed -n 's/.*"arch"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" | head -n 1)"
+  [[ -n "$arch" ]] || die "离线清单缺少 arch 字段"
   host="$(uname -m)"
   case "$host" in
     x86_64) [[ "$arch" == amd64 ]] || die "离线包架构是 ${arch}，本机是 ${host}，需要 amd64 包" ;;
@@ -36,47 +37,24 @@ offline_load() {
     *) die "无法识别的本机架构：${host}" ;;
   esac
   if command -v sha256sum >/dev/null 2>&1; then
-    ( cd "$root" && sha256sum -c SHA256SUMS ) || die "离线包校验失败，尚未启动服务"
+    ( cd "$root" && sha256sum -c metadata/SHA256SUMS ) || die "离线包校验失败，尚未启动服务"
   elif command -v shasum >/dev/null 2>&1; then
-    ( cd "$root" && shasum -a 256 -c SHA256SUMS ) || die "离线包校验失败，尚未启动服务"
+    ( cd "$root" && shasum -a 256 -c metadata/SHA256SUMS ) || die "离线包校验失败，尚未启动服务"
   else
     die "离线安装需要 sha256sum"
   fi
-  archive="$(python3 - "$manifest" <<'PY'
-import json, sys
-manifest = json.load(open(sys.argv[1], encoding="utf-8"))
-files = manifest.get("files")
-if files is None:
-    print("images.tar.zst")  # legacy manifests
-else:
-    archives = [item["name"] for item in files if item["name"] in
-                ("images.tar.gz", "images.tar.zst", "images/all-images.tar")]
-    if len(archives) != 1:
-        raise SystemExit("清单必须包含唯一的镜像归档")
-    print(archives[0])
-PY
-)" || die "镜像归档清单无效"
+  archive="images/images.tar.gz"
+  [[ -f "${root}/${archive}" ]] || die "找不到镜像归档：${root}/${archive}"
   case "$archive" in
-    images.tar.gz) gzip -dc "${root}/${archive}" | docker load || die "镜像导入失败" ;;
-    images.tar.zst)
+    images.tar.gz|images/images.tar.gz) gzip -dc "${root}/${archive}" | docker load || die "镜像导入失败" ;;
+    images.tar.zst|images/images.tar.zst)
       command -v zstd >/dev/null 2>&1 || die "旧格式离线包需要 zstd"
       zstd -dc "${root}/${archive}" | docker load || die "镜像导入失败" ;;
     images/all-images.tar) docker load -i "${root}/${archive}" || die "镜像导入失败" ;;
   esac
   list="$(mktemp)"
-  python3 - "$manifest" > "$list" <<'PY'
-import json, sys
-manifest = json.load(open(sys.argv[1], encoding="utf-8"))
-images = manifest.get("images") or []
-if not images:
-    raise SystemExit("清单里没有镜像")
-for image in images:
-    env_name = image.get("env") or ""
-    ref = image.get("ref") or ""
-    if (not env_name) or (not ref) or ("\n" in env_name + ref) or ("\t" in env_name + ref):
-        raise SystemExit("清单镜像项缺少 env 或 ref")
-    sys.stdout.write("%s\t%s\n" % (env_name, ref))
-PY
+  awk -F'"' '/"ref"[[:space:]]*:/ {ref=$4} /"env"[[:space:]]*:/ {env=$4; if (ref != "") {print env "\t" ref; ref=""}}' "$manifest" > "$list"
+  [[ -s "$list" ]] || die "清单里没有镜像"
   while IFS=$'\t' read -r key ref; do
     [[ -n "$key" && -n "$ref" ]] || die "清单镜像项不完整"
     env_set "$ENV_FILE" "$key" "$ref"
@@ -125,21 +103,66 @@ if [[ $PREPARE_ONLY != true ]]; then
   docker_mode=$(docker info --format '{{range .SecurityOptions}}{{if eq . "name=rootless"}}rootless{{end}}{{end}}') || die '无法核实Docker权限模式，未准备新凭据'
   [[ $docker_mode != rootless ]] || die '当前rootless Docker的密钥映射尚未通过验收；未准备新凭据或修改账号，请使用已验证的标准Docker环境'
 fi
+create_runner_network() {
+  if docker network create --driver bridge --subnet 172.30.166.0/24 \
+      --opt com.docker.network.bridge.name=br-bsrunner bisheng-runner >/dev/null; then
+    return 0
+  fi
+  if docker network inspect bisheng-runner >/dev/null 2>&1; then
+    return 0
+  fi
+  printf '%s\n' 'Docker 创建 runner 网络失败，检查并补齐 Docker 自己需要的 iptables 链后重试。' >&2
+  command -v iptables >/dev/null 2>&1 || die 'Docker 创建沙箱网络失败，系统没有 iptables；请先恢复 Docker 的防火墙规则或安装 iptables'
+  [[ $EUID == 0 ]] || die 'Docker 创建沙箱网络失败，需要 root 补齐 Docker iptables 链'
+  ensure_iptables_chain() {
+    local table=$1 chain=$2
+    iptables -t "$table" -S "$chain" >/dev/null 2>&1 || \
+      iptables -t "$table" -N "$chain" || die "无法在 iptables ${table} 表创建 ${chain} 链"
+  }
+  ensure_iptables_jump() {
+    local table=$1 chain=$2 target=$3
+    iptables -t "$table" -S "$chain" 2>/dev/null | grep -F -- "-j $target" >/dev/null || \
+      iptables -t "$table" -I "$chain" -j "$target" || die "无法在 iptables ${table} 表挂接 ${chain} -> ${target}"
+  }
+  # firewalld 停止时可能清掉 Docker 的兼容链，但 dockerd 仍在运行。
+  # 只恢复 Docker 自己的空链和跳转，不启动防火墙，也不写入业务放行规则。
+  ensure_iptables_chain nat DOCKER
+  ensure_iptables_chain filter DOCKER
+  ensure_iptables_chain filter DOCKER-USER
+  ensure_iptables_chain filter DOCKER-ISOLATION-STAGE-1
+  ensure_iptables_chain filter DOCKER-ISOLATION-STAGE-2
+  ensure_iptables_jump filter FORWARD DOCKER-USER
+  ensure_iptables_jump filter FORWARD DOCKER-ISOLATION-STAGE-1
+  ensure_iptables_jump filter DOCKER-ISOLATION-STAGE-1 DOCKER-ISOLATION-STAGE-2
+  ensure_iptables_jump filter DOCKER-ISOLATION-STAGE-1 RETURN
+  ensure_iptables_jump filter DOCKER-ISOLATION-STAGE-2 RETURN
+  docker network create --driver bridge --subnet 172.30.166.0/24 \
+    --opt com.docker.network.bridge.name=br-bsrunner bisheng-runner >/dev/null \
+    || {
+      printf '%s\n' '无法创建沙箱专用网络 bisheng-runner。Docker/iptables 诊断如下：' >&2
+      docker version --format 'Docker Server={{.Server.Version}}' >&2 || true
+      iptables --version >&2 || true
+      iptables -t nat -S DOCKER >&2 || true
+      iptables -S DOCKER-USER >&2 || true
+      iptables -S DOCKER-ISOLATION-STAGE-1 >&2 || true
+      iptables -S DOCKER-ISOLATION-STAGE-2 >&2 || true
+      die '请先重启 Docker 服务恢复其规则，再重新安装'
+    }
+}
+
 # Host-owned runner egress is recommended. Missing policy must not block install;
 # create the dedicated network so compose can attach runners without isolation.
 if [[ $PREPARE_ONLY != true ]]; then
   if ! RUNNER_INTERNAL_CIDRS="${RUNNER_INTERNAL_CIDRS:-none}" \
       bash "${SCRIPT_DIR}/lib/runner-egress.sh" verify; then
     printf '%s\n' \
-      '警告：沙箱 runner 宿主机出口策略未通过校验，安装继续；代码执行内网隔离可能未生效。' \
+      '提示：沙箱 runner 宿主机策略未安装，安装继续；当前默认允许 runner 访问内网。' \
       '生产环境请由 root 审阅后执行：' \
       "  RUNNER_INTERNAL_CIDRS='none或已审阅CIDR' bash docker/lib/runner-egress.sh apply" \
       '  bash docker/lib/runner-egress.sh verify' \
       >&2
     if ! docker network inspect bisheng-runner >/dev/null 2>&1; then
-      docker network create --driver bridge --subnet 172.30.166.0/24 \
-        --opt com.docker.network.bridge.name=br-bsrunner bisheng-runner >/dev/null \
-        || die '无法创建沙箱专用网络 bisheng-runner；未启动服务'
+      create_runner_network
     fi
   fi
 fi
@@ -167,7 +190,10 @@ if [[ "$OFFLINE" == true ]]; then
   case ",$(env_get "$ENV_FILE" COMPOSE_PROFILES)," in
     *,ft,*) die '基础离线包不含 ft 镜像，请先移除对应 profile' ;;
   esac
-  if [[ $PREPARE_ONLY != true ]]; then offline_load; fi
+  if [[ $PREPARE_ONLY != true ]]; then
+    printf '[离线阶段 1/4] 校验清单并导入镜像\n'
+    offline_load
+  fi
   env_set "$ENV_FILE" BISHENG_IMAGE_PULL_POLICY never
 fi
 sandbox_initialize_token
@@ -182,6 +208,7 @@ compose() {
     "${COMPOSE[@]}" --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" "$@"
   fi
 }
+printf '[安装阶段 1/4] 检查和初始化凭据\n'
 credential_initialize_store
 profiles="$(env_get "$ENV_FILE" COMPOSE_PROFILES)"
 if [[ -n "$LICENSE_FILE" ]]; then
@@ -291,6 +318,7 @@ if [[ $PREPARE_ONLY = true ]]; then
   deploy_succeed '现用配置与Compose预检查通过，未准备新密码、调整密钥权限或启动服务。'
 fi
 if [[ "$PREPARE_ONLY" != true ]]; then
+  printf '[离线阶段 2/4] 检查后端凭据工具镜像和运行时\n'
   credential_image_pull_policy=$(env_get "$ENV_FILE" BISHENG_IMAGE_PULL_POLICY)
   credential_image_pull_policy=${credential_image_pull_policy:-always}
   case "$credential_image_pull_policy" in always|missing|never) ;; *) die '镜像拉取策略仅支持always、missing或never' ;; esac
@@ -314,6 +342,7 @@ for setting in BISHENG_ES_REST_TLS BISHENG_ES_SKIP_TRANSPORT_TLS; do
     env_set "$ENV_FILE" "$setting" "$value"
   fi
 done
+printf '[安装进度] 生成并校验凭据文件\n'
 credential_setup
 if [[ $GATEWAY_CHOICE == true ]]; then
   [[ -r $BUNDLE/gateway-application.yml ]] || die '现用凭据包缺少 Gateway 配置，请使用本版本配套配置包'
@@ -331,7 +360,10 @@ if [[ $PREPARE_ONLY != true ]]; then
   if [[ -n ${credential_sealed_migration_session:-} ]] && [[ $(credential_sealed_migration_tool migrate-info --session-dir "$credential_sealed_migration_session" --field es-mode) != none ]]; then
     credential_es_defer_rotation=true
     printf '本次先完成ES认证与凭据迁移，再继续逐项选择其他组件是否改密。\n'
-  else credential_rotation_select; fi
+  else
+    printf '[安装阶段 2/4] 等待凭据确认输入（请按提示操作）\n'
+    credential_rotation_select
+  fi
 fi
 find "$BUNDLE" -maxdepth 1 -type f -exec chgrp "$secret_gid" {} + -exec chmod 640 {} +
 if [[ -d $BUNDLE/es-config ]]; then find "$BUNDLE/es-config" -type f -exec chgrp "$secret_gid" {} + -exec chmod 640 {} +; fi
@@ -347,6 +379,7 @@ env_set "$activation" BISHENG_CREDENTIAL_REVISION "$REVISION"
 es_security=$(credential_tool artifact info --bundle "$BUNDLE" --field es-security --key-file "$KEY_FILE") || die '无法核实ES认证模式'
 env_set "$activation" BISHENG_ES_SECURITY_ENABLED "$es_security"
 mv "$activation" "$ENV_FILE"
+printf '[安装阶段 2/4] 校验 Compose 配置\n'
 compose config --quiet
 if [[ "$PREPARE_ONLY" = true ]]; then deploy_succeed '配置已生成并通过 Compose 校验。'; fi
 # Pull first so missing images stop deployment before existing services change.
@@ -390,7 +423,9 @@ fi
 # does not rotate accounts; the read-only new-connection check must pass first.
 credential_online_enforce=true
 if [[ -f $BUNDLE/deployment-policy.json ]]; then credential_online_enforce=''; fi
+printf '[安装阶段 3/4] 准备中间件凭据\n'
 credential_start_native
+printf '[安装阶段 4/4] 启动 Compose 服务并等待就绪\n'
 compose up -d --no-deps --force-recreate backend backend_worker
 gateway_start
 compose up -d

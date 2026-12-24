@@ -34,6 +34,7 @@
 | 技能实体、技能包和个人技能所有权 | 现有 Linsight 技能模块（本项只引用） | 本项保存/校验技能引用，不承担技能创建、更新和删除 |
 | 会话访问权限、模型可见范围、知识权限 | 各现有业务 Owner / permission.application | 本项经公开应用协议调用，不改统一权限底座 |
 | DSH 个人积分账本索引与恢复 | F008-dsh-quota-recovery | [技术设计](008-dsh-quota-recovery/design.md)，沿用现有身份、可见性和权限。 |
+| Windows 上制作 Linux Docker 离线安装包与组件升级包 | F010-windows-offline-package | 复用现有 Compose 离线安装和凭据流程；不纳入镜像下载/构建、Docker 安装或数据库自动回滚。 |
 
 ## 表 2：跨 Feature 不变量（INV-N）
 
@@ -65,6 +66,7 @@
 | F004-assistant-runtime-skills | 工作台 direct_attachments、模型候选及配置 | 统一附件处理/模型来源，不复制独立清单 |
 | F004-assistant-runtime-skills | chat_session / permission.application / MinIO | 会话鉴权、分布式文件持久化及清理 |
 | F008-dsh-quota-recovery | DSH 用量投影、Redis ≥7、既有个人额度规则 | 发布前完成 SQL 字段迁移与离线索引回填校验。 |
+| F010-windows-offline-package | 现有 Docker Compose、镜像清单及离线安装器 | Windows 打包机镜像架构须匹配 Linux 目标机。 |
 
 ## 已分配模块编码（MMMEE）
 
@@ -84,6 +86,7 @@
 | 2026-12-10 | 登记 F002；001 已合入发版线，本行起直接在发版线版本上追加 | F002 |
 | 2026-12-11 | 登记 F003 Vibe 部署简化；历史宿主隔离承诺按新规格调整，保留业务与数据保护 | F003 / F054 / F086 / F009 |
 | 2026-12-12 | 登记 F004；修订 v3.0 INV-34（应用发布免审须带账号或身份条件），18119 改义、新增 18121 | F004 / F025 / F055 |
+| 2026-12-23 | 登记 F010 Windows 离线打包与升级工具；目标机配置和数据不由升级包覆盖 | F010 |
 | 2026-12-10 | 基于 beta1 8d91a3d309 建立 F004 需求发现契约草案 | 只登记 PRD 1–4；待确认，不代表实现完成 |
 | 2026-12-11 | 用户确认需求发现范围及建议口径，建立正式规格待确认稿 | 不更改范围；未开始设计和实现 |
 | 2026-12-11 | 按用户要求修复规格复评问题，明确助手 WebSocket 开放 API 逐轮一次性工作区及存量模型候选例外 | F004 AC-41、AC-42、AC-46、AC-51；评审通过后进入技术设计 |

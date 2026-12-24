@@ -39,8 +39,12 @@ policy() {
 preflight() {
   [[ $(uname -s) == Linux && $EUID == 0 ]] || fail 'Linux root host required'
   for cmd in iptables ip6tables docker flock sha256sum sysctl; do command -v "$cmd" >/dev/null || fail "missing $cmd"; done
-  [[ $(sysctl -n net.bridge.bridge-nf-call-iptables) == 1 ]] || fail 'bridge IPv4 netfilter must be enabled'
-  [[ $(sysctl -n net.bridge.bridge-nf-call-ip6tables) == 1 ]] || fail 'bridge IPv6 netfilter must be enabled'
+  # 默认 runner 出站策略是全放行。verify 不依赖 bridge netfilter，也不要求
+  # firewalld 运行。真正 apply 收紧策略时，才检查对应内核参数。
+  if [[ ${1:-} == apply || ${1:-} == start ]]; then
+    [[ $(sysctl -n net.bridge.bridge-nf-call-iptables) == 1 ]] || fail 'bridge IPv4 netfilter must be enabled before apply'
+    [[ $(sysctl -n net.bridge.bridge-nf-call-ip6tables) == 1 ]] || fail 'bridge IPv6 netfilter must be enabled before apply'
+  fi
   iptables -S DOCKER-USER >/dev/null || fail 'Docker DOCKER-USER missing'
   [[ "$INTERNAL" == none || "$INTERNAL" =~ ^[0-9./\ ]+$ ]] || fail 'invalid internal CIDRs'
 }

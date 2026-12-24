@@ -1,5 +1,13 @@
 # BiSheng 离线包部署
 
+## Windows 从当前环境制作离线包（本地交付）
+
+仓库根目录运行 `my_package.bat` 打开图形化工具。默认输出目录为仓库根目录下的 `offline-package`。每次生成一个可直接上传 Linux 的归档文件，安装包命名为 `install-yw-harness-时间戳.tar.gz`，升级包命名为 `update-yw-harness-时间戳.tar.gz`。归档使用当前 Docker Linux Engine 中已有的镜像，默认不重新下载依赖或重新编译。若后端镜像缺少内置管理员初始化，工具只会用当前源码叠加一层本地后端镜像，并在打包前校验。打包机架构需与所选的 Linux 目标架构一致。默认部署目录为 `/usr/local/yw_harness`，可在界面修改。
+
+安装包可改 Web 宿主端口。MySQL、Redis 仅绑定到本机回环地址，不需要配置对外端口。升级模式可勾选服务组，端口输入会禁用；升级脚本读取目标机已有 `docker/.env`，保留其端口、凭据和数据卷。升级 backend 或选择全部组件时，需提供经维护流程确认的 Store ID 与操作人 ID，以完成知识工具登记和权限校准。升级前仍应按运维要求备份数据库，镜像回退不等于数据库迁移回退。
+
+Linux 目标机上传归档后，执行 `tar -xzf 文件名.tar.gz -C 解压父目录`。安装过程会显示六个阶段，镜像校验和镜像导入阶段处理大文件时可能持续数分钟。归档会先创建一个与压缩包同名的目录。安装包只含 `install.sh` 和 `verify-install.sh`，执行 `bash install.sh`；升级包只含 `upgrade.sh` 和 `verify-upgrade.sh`，执行 `bash upgrade.sh --services 组件组`。Compose 配置放在 `docker/`，镜像归档放在 `images/`，清单、校验文件和默认参数放在 `metadata/`。目标 Linux 主机需预装 Docker、`docker compose` 或 `docker-compose`、Bash、gzip、SHA-256 工具和 curl，不需要 Python 3。全新安装完成后使用管理员账号 `sysadmin` 和密码 `ywxx@123_admin` 登录，首次登录后立即修改密码。安装和升级均不联网拉取镜像。完整实现说明见 [Windows 离线包工具](../tools/offline-package/README.md)。
+
 流程：**联网电脑下载 → 拷贝整个目录 → 隔离服务器部署**。以下版本号仅为示例，以实际已发布版本为准。
 
 Gateway 与基础服务复用同一凭据安装流程。使用包含 2026-12-01 Gateway 修复的重新构建发行包；已经发布的固定版本包不会随仓库代码更新而改变。
@@ -30,7 +38,7 @@ Gateway 镜像由该发行版本 `docker/docker-compose.yml` 及 `.env.example` 
 
 将生成的 `bisheng-delivery-3.1.0-amd64/` **整个目录**通过 U 盘、移动硬盘或内网拷贝到服务器，不需要先合并分卷或解包。下载账号密码不会写入交付目录。
 
-服务器需提前安装 Docker、Docker Compose V2、Bash、Python 3、gzip 和 SHA256 工具；未安装时另行准备匹配服务器操作系统的离线安装介质。
+服务器需提前安装 Docker、Docker Compose V2、Bash、gzip 和 SHA256 工具；未安装时另行准备匹配服务器操作系统的离线安装介质。
 
 ## 3. 在隔离服务器部署
 

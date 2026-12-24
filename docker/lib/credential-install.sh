@@ -392,6 +392,22 @@ credential_retire_unusable_policy_bundle() {
   if [[ ${credential_key_explicit:-false} != true ]]; then KEY_FILE=''; fi
 }
 
+# 只在离线包首次部署时读取 Linux 宿主机网卡，配置解析使用已导入的后端镜像。
+credential_configure_origin() {
+  local port routes='' addresses='' origin=${BISHENG_PUBLIC_ORIGIN:-}
+  # 与 Compose 一致，进程环境变量优先于 .env。
+  port=${BISHENG_FRONTEND_PORT-$(env_get "$ENV_FILE" BISHENG_FRONTEND_PORT)}
+  if [[ -z $origin ]] && command -v ip >/dev/null 2>&1; then
+    routes=$(ip -o -4 route show default) || die '无法读取宿主机默认路由'
+    addresses=$(ip -o -4 addr show up scope global) || die '无法读取宿主机 IPv4 地址'
+  fi
+  [[ -s "$SCRIPT_DIR/lib/platform_origin.py" ]] || die '安装包缺少 lib/platform_origin.py'
+  docker run --rm -i --pull=never --network none --read-only --tmpfs /tmp:rw,nosuid,noexec,size=64m \
+    --entrypoint python "$image" -B -c "$(<"$SCRIPT_DIR/lib/platform_origin.py")" \
+    "${port:-3001}" "$origin" "$routes" "$addresses" < "$1" > "$2" \
+    || die '生成登录来源失败，请检查 Web 端口和宿主机网络'
+}
+
 credential_setup() {
   local stored_bundle stored_key attempt actual_revision recovered
   credential_adopt=false
@@ -448,6 +464,11 @@ credential_setup() {
     else
       credential_config="$volume/bisheng/config/config.yaml"
       [[ -f $credential_config ]] || die '未找到基础业务配置，请检查DOCKER_VOLUME_DIRECTORY'
+      attempt=$(mktemp -d "$credential_store/revisions/prepare.XXXXXX")
+      if [[ ${OFFLINE:-false} == true && -n ${YW_HARNESS_DEPLOY_DIR:-} ]]; then
+        credential_configure_origin "$credential_config" "$attempt/config.yaml"
+        credential_config="$attempt/config.yaml"
+      fi
       printf '首次部署，将引导设置本公司的密码，其余安全配置自动完成。\n'
       credential_fresh_install=true
       KEY_FILE=${KEY_FILE:-$credential_store/keys/keys.json}
@@ -455,11 +476,11 @@ credential_setup() {
         credential_tool keygen --out "$KEY_FILE" || die '部署密钥准备失败，尚未启动服务'
       fi
       credential_collect_inputs
-      attempt=$(mktemp -d "$credential_store/revisions/prepare.XXXXXX")
       BUNDLE="$attempt/bundle"
       credential_tool prepare --mode fresh --config "$credential_config" --inputs "$credential_manifest" \
         --env-file "$ENV_FILE" --deployment-root "$volume" --key-file "$KEY_FILE" --out-dir "$BUNDLE" \
         || die '配置准备失败，现有密码输入和密钥已保留，重新执行原命令即可继续'
+      rm -f -- "$attempt/config.yaml"
     fi
   fi
   if command -v credential_sealed_migration_prepare >/dev/null 2>&1; then

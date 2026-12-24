@@ -57,7 +57,8 @@ add_context_mount() {
   done
 }
 add_mount() {
-  local path=$1 readonly=$2 spec existing index=0 source=$path
+  local path=$1 readonly=$2 spec existing index=0 source
+  source=$path
   if is_windows_shell; then
     source=$(cygpath -w "$path")
   fi
@@ -81,7 +82,11 @@ while [[ $i -lt ${#args[@]} ]]; do
       path=${args[$i]}; [[ $path = /* && $path != *,* ]] || die 'use absolute paths without commas'
       if [[ $flag = --out || $flag = --out-dir || $flag = --destination ]]; then
         [[ $flag = --destination || ! -e $path ]] || die 'output already exists'
-        parent=$(dirname "$path"); [[ -d $parent ]] || die 'create a private output parent first'
+        parent=$(dirname "$path")
+        mkdir -p "$parent" || die 'cannot create output parent'
+        parent=$(cd "$parent" && pwd -P) || die 'cannot resolve output parent'
+        path="$parent/$(basename "$path")"
+        args[$i]=$path
         add_mount "$parent" false
       elif [[ $flag = --key-dir ]]; then
         [[ -d $path ]] || die 'create the private role-key directory first'

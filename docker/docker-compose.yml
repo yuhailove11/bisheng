@@ -610,7 +610,6 @@ services:
   # No ports: — isolation is network unreachability, not hiding a host port.
   code-runner-1: &code_runner
     image: ${BISHENG_SANDBOX_IMAGE:?set BISHENG_SANDBOX_IMAGE in docker/.env (see .env.example)}
-    container_name: bisheng-code-runner-1
     # Isolation mode (sessions > 1): the runner is root so it can chown/setuid per session.
     # User code still drops via SETUID. DAC_OVERRIDE is required while the runner
     # chowns the session dir at lease create (copy-in into 0700/uid 10000).
