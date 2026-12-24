@@ -1,11 +1,7 @@
 // @ts-strict-ignore
-import { Button, Input, Tooltip, toast, notification } from '@bisheng/ui';
+import { Button, Input, toast, notification } from '@bisheng/ui';
 import { LoadingIcon } from "@/components/bs-icons/loading";
 import { Checkbox } from "@bisheng/ui";
-import { Outlined } from "bisheng-icons";
-
-import { GithubIcon } from "@/components/bs-icons/github";
-
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import json from "../../../package.json";
@@ -398,30 +394,7 @@ export const LoginPage = ({ forceLocal = false }: LoginPageProps) => {
                         </div>
                     </div>
                     <div className="row-start-3 flex flex-wrap items-center justify-end gap-x-6 gap-y-2 self-end px-4 pb-4 pt-2 md:pt-4">
-                            <span className="text-sm text-gray-400">v{json.version}</span>
-                            {!appConfig.noFace && (
-                                <div className="flex gap-2">
-                                    <Tooltip content={t("menu.github")}>
-                                        <Button asChild size="medium" color="default" variant="outlined" iconOnly>
-                                            <a href="https://github.com/dataelement/bisheng" target="_blank" rel="noopener noreferrer" aria-label={t("menu.github")}>
-                                                <GithubIcon aria-hidden="true" />
-                                            </a>
-                                        </Button>
-                                    </Tooltip>
-                                    <Tooltip content={t("menu.bookopen")}>
-                                        <Button asChild size="medium" color="default" variant="outlined" iconOnly>
-                                            <a
-                                                href="https://m7a7tqsztt.feishu.cn/wiki/ZxW6wZyAJicX4WkG0NqcWsbynde"
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                aria-label={t("menu.bookopen")}
-                                            >
-                                                <Outlined.BookOpenText aria-hidden="true" />
-                                            </a>
-                                        </Button>
-                                    </Tooltip>
-                                </div>
-                            )}
+                        <span className="text-sm text-gray-400">v{json.version}</span>
                     </div>
                 </div>
             </div>

@@ -28,6 +28,10 @@ Development commands and test conventions live in the sub-project guides: [backe
 
 ---
 
+## 2.1 每次修改后的最小重编译命令
+- 每次完成修改后，最终回复都要给出本次变更适用的最小重编译命令，并先切换到实际构建目录，格式为 `cd <目标目录> && <重编译命令>`。
+- 只构建受影响的最小目标。容器启动或重建命令单独列出。纯文档修改注明无需编译。
+
 ## 3. Backend Rules (P0)
 
 - **Architectural laws** → [`docs/constitution.md`](docs/constitution.md). The constitution maps each law to its review or automated check.

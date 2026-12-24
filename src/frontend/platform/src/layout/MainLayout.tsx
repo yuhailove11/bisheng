@@ -248,7 +248,7 @@ export default function MainLayout() {
                     <div className="relative z-10 bg-[#f8f8f8] dark:bg-background-main h-full w-[184px] min-w-[184px] px-3  shadow-x1 flex justify-between text-center ">
                         <nav
                             className="w-full overflow-y-auto overflow-x-hidden [&_.navlink>svg]:text-text-2 [&_.navlink.active>svg]:text-inherit"
-                            style={{ maxHeight: "calc(100vh - 64px - 90px - var(--license-banner-h, 0px))" }}
+                            style={{ maxHeight: "calc(100vh - 64px - var(--license-banner-h, 0px))" }}
                         >
                             {showAdminNav("board") && (
                                 <>
@@ -377,59 +377,6 @@ export default function MainLayout() {
                                 </>
                             )}
                         </nav>
-                        {!appConfig.noFace && (
-                            <div className="absolute left-0 bottom-0 w-[180px] p-2">
-                                <div className="help flex items-between my-2">
-                                    <TooltipProvider>
-                                        <Tooltip
-                                            content={
-                                                <>
-                                                    <p>{t("menu.github")}</p>
-                                                </>
-                                            }
-                                        >
-                                            <span
-                                                tabIndex={0}
-                                                className="h-[72px] w-[78px] cursor-pointer bg-background-tip rounded-lg hover:bg-[#1b1f23] hover:text-[white] transition-all dark:hover:bg-background-tip-darkhover"
-                                            >
-                                                <Link className="flex h-full w-full flex-col items-center justify-center" to={"https://github.com/dataelement/bisheng"} target="_blank">
-                                                    <GithubIcon className="side-bar-button-size mx-auto w-5 h-5 " />
-                                                    <span className="block text-[12px] mt-[8px] font-bold">
-                                                        {t("menu.github")}
-                                                    </span>
-                                                </Link>
-                                            </span>
-                                        </Tooltip>
-                                    </TooltipProvider>
-                                    <Separator className="mx-1" orientation="vertical" />
-                                    <TooltipProvider>
-                                        <Tooltip
-                                            content={
-                                                <>
-                                                    <p>{t("menu.document")}</p>
-                                                </>
-                                            }
-                                        >
-                                            <span
-                                                tabIndex={0}
-                                                className="h-[72px] w-[78px] cursor-pointer bg-background-tip rounded-lg p-0 align-top hover:bg-[#0055e3] hover:text-[white]  transition-all"
-                                            >
-                                                <Link
-                                                    className="m-0 flex h-full w-full flex-col items-center justify-center p-0"
-                                                    to={"https://m7a7tqsztt.feishu.cn/wiki/ZxW6wZyAJicX4WkG0NqcWsbynde"}
-                                                    target="_blank"
-                                                >
-                                                    <Outlined.BookOpenText className=" mx-auto w-5 h-5" />
-                                                    <span className="block text-[12px] mt-[8px] font-bold">
-                                                        {t("menu.bookopen")}
-                                                    </span>
-                                                </Link>
-                                            </span>
-                                        </Tooltip>
-                                    </TooltipProvider>
-                                </div>
-                            </div>
-                        )}
                     </div>
                     {/* Width comes from the flex row, not from 100vw: 100vw counts the
                     document scrollbar, so calc(100vw-184px) overshot the free space
