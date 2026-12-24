@@ -2,7 +2,7 @@
 
 从仓库根目录执行 `my_package.bat`，或使用 `my_package.bat -Validate` 做无界面的配置读取自检。默认输出到仓库根目录的 `offline-package` 目录。
 
-图形界面默认从当前 Docker Linux Engine 的本地镜像中打包 `.env` 配置所引用且已存在的镜像，不下载依赖或重新编译。安装包会检查后端镜像是否包含内置管理员初始化，缺少时只叠加当前 `src/backend/bisheng/common/init_data.py` 生成一层本地镜像。未启用的可选组件镜像缺失时会从包清单中略过；需升级该组件时，应先在打包机准备对应镜像。默认目标架构是 `amd64`，可从下拉框选择 `arm64`，但本地镜像必须与所选架构匹配。可填写 Web 宿主机端口，默认部署目录为 `/usr/local/yw_harness`。MySQL、Redis 和其他中间件仅绑定到 `127.0.0.1`，不开放公网宿主机端口，因此界面不提供它们的端口输入。
+图形界面默认从当前 Docker Linux Engine 的本地镜像中打包 `.env` 配置所引用且已存在的镜像，不下载依赖或重新编译。安装包会检查后端镜像是否包含内置管理员初始化，缺少时只叠加当前 `src/backend/bisheng/common/init_data.py` 生成一层本地镜像。未启用的可选组件镜像缺失时会从包清单中略过；需升级该组件时，应先在打包机准备对应镜像。默认目标架构是 `amd64`，可从下拉框选择 `arm64`，但本地镜像必须与所选架构匹配。可填写 Web 宿主机端口，默认部署目录为 `/usr/local/yw_harness`。安装包只发布 Web 端口。后端、MySQL、Redis 等服务通过 Docker 内部网络通信，不占用宿主机端口。
 
 每次生成一个可直接上传 Linux 的归档文件。安装包命名为 `install-yw-harness-时间戳.tar.gz`，升级包命名为 `update-yw-harness-时间戳.tar.gz`。归档包含同名顶层目录，解压不会把脚本散落到当前目录。上传后执行 `tar -xzf 文件名.tar.gz -C 解压父目录`，进入生成的同名目录。安装包只包含 `install.sh` 和 `verify-install.sh`，升级包只包含 `upgrade.sh` 和 `verify-upgrade.sh`。
 

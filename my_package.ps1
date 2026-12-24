@@ -83,6 +83,29 @@ function Test-PortValue {
     $Used[$port] = $Name
 }
 
+function Write-PackageCompose {
+    param([string]$Path)
+    # 只修改离线包副本，保留变量以便安装时读取目标机的 Web 端口。
+    $skipPorts = $false
+    $lines = foreach ($line in [System.IO.File]::ReadAllLines((Join-Path $DockerDir 'docker-compose.yml'))) {
+        if ($line -match '^    ports:\s*$') {
+            $skipPorts = $true
+            continue
+        }
+        if ($skipPorts -and $line -match '^      - ') { continue }
+        $skipPorts = $false
+        $line
+        if ($line -eq '  frontend:') {
+            '    ports:'
+            '      - "${BISHENG_FRONTEND_PORT:-3001}:3001"'
+        }
+    }
+    if (@($lines -match '^\s*ports:').Count -ne 1) {
+        throw '离线包端口配置异常，请检查 frontend 的 Web 端口映射'
+    }
+    Write-Utf8File $Path (($lines -join "`n") + "`n")
+}
+
 function Copy-DeploymentFiles {
     param([string]$Destination)
     $target = Join-Path $Destination 'docker'
@@ -175,7 +198,7 @@ function Ensure-DefaultAdminImage {
 }
 
 function New-Package {
-    param([string]$OutputRoot, [string]$TargetArch, [string]$TargetDir, [int]$WebPort, [int]$MysqlPort, [int]$RedisPort, [string]$UpgradeServices)
+    param([string]$OutputRoot, [string]$TargetArch, [string]$TargetDir, [int]$WebPort, [string]$UpgradeServices)
     $OutputRootFull = [System.IO.Path]::GetFullPath($OutputRoot)
     Set-BuildStatus 5 '检查 Docker 与输出目录'
     if (-not (Test-Path -LiteralPath $TemplateDir)) { throw "缺少离线包脚本目录：$TemplateDir" }
@@ -228,6 +251,7 @@ BiSheng 离线升级包使用说明
         $instructions = @'
 BiSheng 离线安装包使用说明
 
+安装包仅发布 Web 端口，后端和中间件通过 Docker 内部网络通信。
 解压后在包根目录执行：bash install.sh
 部署目录可通过 --target-dir 修改，默认目录为 /usr/local/yw_harness。
 首次安装自动使用 Linux 宿主机 IPv4 和 Web 端口配置登录来源。使用域名、HTTPS 或需指定网卡时，请在首次安装时指定实际入口，例如
@@ -246,8 +270,6 @@ BISHENG_PUBLIC_ORIGIN=https://ai.example.com bash install.sh
     Set-KeyValue $packageEnv 'CR_REGISTRY_USERNAME' ''
     Set-KeyValue $packageEnv 'CR_REGISTRY_PASSWORD' ''
     Set-KeyValue $packageEnv 'BISHENG_FRONTEND_PORT' "$WebPort"
-    Set-KeyValue $packageEnv 'BISHENG_MYSQL_PORT' "$MysqlPort"
-    Set-KeyValue $packageEnv 'BISHENG_REDIS_PORT' "$RedisPort"
     Set-KeyValue $packageEnv 'BISHENG_DOCKER_PLATFORM' 'linux'
     if ($UpgradeServices -eq '') {
         $bootstrapFile = Join-Path $OutputRoot 'docker\secrets\bootstrap.env'
@@ -255,10 +277,7 @@ BISHENG_PUBLIC_ORIGIN=https://ai.example.com bash install.sh
         Set-KeyValue $packageEnv 'BISHENG_CREDENTIAL_VALUES_FILE' './secrets/bootstrap.env'
     }
     $compose = Join-Path $OutputRoot 'docker\docker-compose.yml'
-    $composeText = [System.IO.File]::ReadAllText($compose, [System.Text.Encoding]::UTF8)
-    $composeText = $composeText.Replace('${BISHENG_MIDDLEWARE_BIND_IP:-127.0.0.1}:3306:3306', '${BISHENG_MIDDLEWARE_BIND_IP:-127.0.0.1}:${BISHENG_MYSQL_PORT:-3306}:3306')
-    $composeText = $composeText.Replace('${BISHENG_MIDDLEWARE_BIND_IP:-127.0.0.1}:6379:6379', '${BISHENG_MIDDLEWARE_BIND_IP:-127.0.0.1}:${BISHENG_REDIS_PORT:-6379}:6379')
-    Write-Utf8File $compose $composeText
+    Write-PackageCompose $compose
     $imageTar = Join-Path $OutputRoot 'images.tar'
     Set-BuildStatus 40 '正在导出 Docker 镜像，镜像较大时需要一些时间'
     & docker save -o $imageTar @($refs | Select-Object -Unique)
@@ -277,7 +296,7 @@ BISHENG_PUBLIC_ORIGIN=https://ai.example.com bash install.sh
 
 if ($Build) {
     try {
-        New-Package $OutputRoot $TargetArch $TargetDir $WebPort 3306 6379 $UpgradeServices | Out-Null
+        New-Package $OutputRoot $TargetArch $TargetDir $WebPort $UpgradeServices | Out-Null
         if (-not $ArchivePath) { throw '缺少最终归档路径' }
         $tar = Get-Command tar.exe -ErrorAction Stop
         Set-BuildStatus 95 '正在生成 Linux 可解压的 tar.gz 交付包'
@@ -301,6 +320,7 @@ if ($Validate) {
     try {
         Set-KeyValue $temp 'BISHENG_FRONTEND_PORT' '3001'
         if ((Read-KeyValueFile $temp)['BISHENG_FRONTEND_PORT'] -ne '3001') { throw '环境变量写入自检失败' }
+        Write-PackageCompose $temp
     } finally { Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue }
     Write-Output ("已读取镜像配置：{0} 项" -f $images.Count)
     Write-Output ("后端镜像内置管理员初始化：{0}" -f $(if ($backendAdminReady) { '是' } else { '否，制作安装包时会叠加当前源码' }))
